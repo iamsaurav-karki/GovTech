@@ -161,101 +161,130 @@ def viber_text(v):
     return "+" + m.group(1) if m else (v or "")
 
 
-def card(o, read_on):
-    st_label, st_icon = STATUS[st(o)]
-    tr = "" if o["name_en_source"] == "site" or not o["name_en"] else '<abbr class="tr" title="Unofficial English translation. The office\'s site shows no English name.">*</abbr>'
-    parts = []
-    w = safe_href(o["website"])
-    if w:
-        parts.append(f'<p class="line web">{ICON["globe"]}<a href="{E(w)}" rel="noopener nofollow" target="_blank">{E(host(w))}</a></p>')
-    if o["status"] == "unconfirmed":
-        parts.append('<p class="why">This site did not open, so the address comes from a web search and no contact is shown yet.</p>')
-    if o["status"] == "listed" and not w:
-        src = re.sub(r"^named on ", "", o["found_via"])
-        parts.append(f'<p class="why">Named on <a href="{E(safe_href(src))}" rel="noopener nofollow" target="_blank">{E(host(src))}</a>. Its website and contact are not confirmed yet.</p>')
-    elif o["status"] == "listed" and o["found_via"].startswith("web search"):
-        parts.append('<p class="why">The site opened on the read date. Its contacts have not been read yet.</p>')
-    elif o["status"] == "listed" and not (o["phones"] or o["emails"]):
-        src = re.sub(r"^(linked from|listed on) ", "", o["found_via"])
-        parts.append(f'<p class="why">Address as linked by <a href="{E(safe_href(src))}" rel="noopener nofollow" target="_blank">{E(host(src))}</a>. The office\'s own site has not been read yet.</p>')
-    if o["status"] == "listed" and (o["phones"] or o["emails"]):
-        src = re.sub(r"^(linked from|listed on) ", "", o["found_via"])
-        parts.append(f'<p class="why">Address and contact as listed by <a href="{E(safe_href(src))}" rel="noopener nofollow" target="_blank">{E(host(src))}</a>. The office\'s own site has not been read yet.</p>')
-    if o["toll_free"]:
-        chips = "".join(f'<li>{ICON["phone"]}<span><b>{tel(p)}</b>{(" <i>" + E(p["label"]) + "</i>") if p["label"] else ""}</span></li>' for p in o["toll_free"])
-        parts.append(f'<ul class="hot" aria-label="Hotlines">{chips}</ul>')
-    if o["address"]:
-        parts.append(f'<p class="line">{ICON["pin"]}<span>{E(o["address"])}</span></p>')
-    def lines(items, render, icon, word):
-        """A short list; past four entries the rest folds under a 'show all' line that needs no script."""
-        head = "".join(render(x) for x in items[:4])
-        rest = items[4:]
-        more = (f'<details class="more"><summary>Show all {len(items)} {word}</summary><ul class="phones">{"".join(render(x) for x in rest)}</ul></details>'
-                if rest else "")
-        return f'<div class="line">{ICON[icon]}<div class="lw"><ul class="phones">{head}</ul>{more}</div></div>'
-
-    if o["phones"]:
-        parts.append(lines(o["phones"], lambda p: f'<li>{("<i>" + E(p["label"]) + "</i> ") if p["label"] else ""}{tel(p)}</li>', "phone", "phone lines"))
-    if o["fax"]:
-        parts.append(f'<p class="line sub"><span class="k">Fax</span><span>{E(o["fax"])}</span></p>')
-    if o["emails"]:
-        parts.append(lines(o["emails"], lambda e: f'<li>{("<i>" + E(e["label"]) + "</i> ") if e["label"] else ""}<a href="mailto:{E(e["email"])}">{E(e["email"])}</a></li>', "mail", "email addresses"))
-    if o["people"]:
-        ps = []
-        for p in o["people"]:
-            role = next((r for r in p["roles"] if r != "other"), "other")
-            label, icon = ROLE[role]
-            tags = "".join(f'<span class="tag t-{r}">{E(ROLE[r][0])}</span>' for r in p["roles"])
-            bits = []
-            if p["phone"]:
-                bits.append(f'<span>{ICON["phone"]}{tel({"number": p["phone"], "tel": p["tel"]})}</span>')
-            if p["email"]:
-                bits.append(f'<span>{ICON["mail"]}<a href="mailto:{E(p["email"])}">{E(p["email"])}</a></span>')
-            written = E(p["role_as_written"])
-            title = f' <span class="pt">{E(p["title"])}</span>' if p["title"] and p["title"] not in p["role_as_written"] else ""
-            ps.append(f'<li class="person"><div class="ptop">{ICON[icon]}<div><b>{E(p["name"]) or "Name not shown on the site"}</b>{title}'
-                      f'<div class="prole">{tags}<span class="aw">{written}</span></div></div></div>'
-                      f'<div class="pc">{"".join(bits)}</div></li>')
-        parts.append(f'<ul class="people">{"".join(ps)}</ul>')
-    if o["complaints"] or o["whatsapp"] or o["viber"]:
-        rows = []
-        for c in o["complaints"]:
-            t = []
-            if c["url"] and safe_href(c["url"]):
-                t.append(f'<a href="{E(c["url"])}" rel="noopener nofollow" target="_blank">{E(c["label"] or host(c["url"]))}</a>')
-            elif c["label"] and c["label"] != c["email"]:
-                t.append(E(c["label"]))
-            if c["phone"]:
-                t.append(E(c["phone"]))
-            if c["email"]:
-                t.append(f'<a href="mailto:{E(c["email"])}">{E(c["email"])}</a>')
-            rows.append("<li>" + " · ".join(t) + "</li>")
-        if o["whatsapp"]:
-            h = wa_href(o["whatsapp"])
-            txt = E(o["whatsapp"] if not o["whatsapp"].startswith("http") else "+" + re.sub(r"\D", "", o["whatsapp"]))
-            rows.append(f'<li><span class="k">WhatsApp</span> ' + (f'<a href="{E(h)}" rel="noopener nofollow" target="_blank">{txt}</a>' if h else txt) + "</li>")
-        if o["viber"]:
-            rows.append(f'<li><span class="k">Viber</span> {E(viber_text(o["viber"]))}</li>')
-        parts.append(f'<div class="line comp">{ICON["chat"]}<div><span class="k">Complaints and support</span><ul>{"".join(rows)}</ul></div></div>')
-    soc = [(k, lab, o["social"][k]) for k, lab in SOCIAL if safe_href(o["social"].get(k, ""))]
-    if soc:
-        links = "".join(f'<a href="{E(u)}" rel="noopener nofollow" target="_blank">{lab}{ICON["ext"]}</a>' for k, lab, u in soc)
-        parts.append(f'<p class="soc" aria-label="Social media">{links}</p>')
-    if o["note"]:
-        parts.append(f'<p class="note">{E(o["note"])}</p>')
+def source_line(o):
+    """One line that says where the contacts come from: the mark, then the page or the date."""
+    label, icon = STATUS[st(o)]
+    mark = f'<span class="mark m-{st(o)}">{ICON[icon]}{label}</span>'
     if o["status"] == "live":
-        parts.append(f'<p class="src">Read on the office\'s own site, {nice_date(o["read_on"])}.</p>')
-    # extra search words that are not in the card's own text (directory.js searches the card text plus these)
-    blob = " ".join(x for x in [o["group"], o["province"], PROVINCE_NE.get(o["province"], ""), o["district"], CAT_WORDS.get(o["cat"], ""), o.get("keywords", "")] if x).lower()
+        return f'<p class="source">{mark} <span>{"own site read on" if st(o) == "part" else "on"} {nice_date(o["read_on"])}</span></p>'
+    src = safe_href(re.sub(r"^(named on|linked from|listed on) ", "", o["found_via"]))
+    if src:
+        return f'<p class="source">{mark} <span>at <a href="{E(src)}" rel="noopener nofollow" target="_blank">{E(host(src))}</a></span></p>'
+    return f'<p class="source">{mark}</p>'
+
+
+def missing_line(o):
+    """Why an office shows no phone and no email."""
+    if o["status"] == "unconfirmed":
+        return "This site did not open, so the address comes from a web search and no contact is shown yet."
+    if o["status"] == "listed" and not safe_href(o["website"]):
+        return "Named on an official page. Its website and contact are not confirmed yet."
+    if o["status"] == "listed" and o["found_via"].startswith("web search"):
+        return "The site opened on the read date. Its contacts have not been read yet."
+    if o["status"] == "listed":
+        return "The official page gives an address only. The office's own site has not been read yet."
+    return "The office's site shows no phone or email."
+
+
+def person_block(p):
+    tags = "".join(f'<span class="tag t-{r}">{E(ROLE[r][0])}</span>' for r in p["roles"])
+    title = f'<span class="pt">{E(p["title"])}</span>' if p["title"] and p["title"] not in p["role_as_written"] else ""
+    written = f'<span class="aw">{E(p["role_as_written"])}</span>' if p["role_as_written"] else ""
+    bits = ""
+    if p["phone"]:
+        bits += f'<span>{ICON["phone"]}<span>{tel({"number": p["phone"], "tel": p["tel"]})}</span></span>'
+    if p["email"]:
+        bits += f'<span>{ICON["mail"]}<a href="mailto:{E(p["email"])}">{E(p["email"])}</a></span>'
+    return (f'<li class="person"><p class="prole">{tags}</p><b>{E(p["name"]) or "Name not shown on the site"}</b>{title}{written}'
+            f'<div class="pc">{bits}</div></li>')
+
+
+def complaint_rows(o):
+    rows = []
+    for c in o["complaints"]:
+        t = []
+        if c["url"] and safe_href(c["url"]):
+            t.append(f'<a href="{E(c["url"])}" rel="noopener nofollow" target="_blank">{E(c["label"] or host(c["url"]))}</a>')
+        elif c["label"] and c["label"] != c["email"]:
+            t.append(E(c["label"]))
+        if c["phone"]:
+            t.append(E(c["phone"]))
+        if c["email"]:
+            t.append(f'<a href="mailto:{E(c["email"])}">{E(c["email"])}</a>')
+        rows.append("<li>" + "<br>".join(t) + "</li>")
+    if o["whatsapp"]:
+        h = wa_href(o["whatsapp"])
+        txt = E(o["whatsapp"] if not o["whatsapp"].startswith("http") else "+" + re.sub(r"\D", "", o["whatsapp"]))
+        rows.append('<li><i>WhatsApp</i> ' + (f'<a href="{E(h)}" rel="noopener nofollow" target="_blank">{txt}</a>' if h else txt) + "</li>")
+    if o["viber"]:
+        rows.append(f'<li><i>Viber</i> {E(viber_text(o["viber"]))}</li>')
+    return rows
+
+
+def count_of(n, one, many):
+    return f"{n} {one if n == 1 else many}"
+
+
+def card(o, read_on):
+    """One office as a row of the directory: who it is, how to reach it, and the rest under one line that opens without a script."""
+    tr = "" if o["name_en_source"] == "site" or not o["name_en"] else '<abbr class="tr" title="Unofficial English translation. The office\'s site shows no English name.">*</abbr>'
     if o["name_ne"] == o["name_en"]:  # the office's site gives its name in English only
         names = f'<h4>{E(o["name_en"])}</h4>'
     else:
         names = f'<h4 lang="ne">{E(o["name_ne"])}</h4><p class="en">{E(o["name_en"])}{tr}</p>'
-    compact = " compact" if o["status"] != "live" and not (o["phones"] or o["emails"]) else ""
-    return (f'<article class="card s-{st(o)}{compact}" id="o-{E(o["id"])}" data-cat="{o["cat"]}" data-prov="{E(o["province"])}" '
+    w = safe_href(o["website"])
+    web = f'<p class="web">{ICON["globe"]}<a href="{E(w)}" rel="noopener nofollow" target="_blank">{E(host(w))}</a></p>' if w else ""
+    addr = f'<p class="addr">{ICON["pin"]}<span>{E(o["address"])}</span></p>' if o["address"] else ""
+
+    phone_li = lambda p: f'<li>{tel(p)}{(" <i>" + E(p["label"]) + "</i>") if p["label"] else ""}</li>'
+    mail_li = lambda e: f'<li><a href="mailto:{E(e["email"])}">{E(e["email"])}</a>{(" <i>" + E(e["label"]) + "</i>") if e["label"] else ""}</li>'
+    reach = ""
+    if o["toll_free"]:
+        reach += '<ul class="hot" aria-label="Hotlines">' + "".join(
+            f'<li><b>{tel(p)}</b>{(" <i>" + E(p["label"]) + "</i>") if p["label"] else ""}</li>' for p in o["toll_free"]) + "</ul>"
+    if o["phones"]:
+        reach += f'<div class="way">{ICON["phone"]}<ul class="nums">{"".join(phone_li(p) for p in o["phones"][:2])}</ul></div>'
+    if o["emails"]:
+        reach += f'<div class="way">{ICON["mail"]}<ul>{"".join(mail_li(e) for e in o["emails"][:1])}</ul></div>'
+    if not reach:
+        reach = f'<p class="why">{E(missing_line(o))}</p>'
+
+    more_phones, more_mails, complaints = o["phones"][2:], o["emails"][1:], complaint_rows(o)
+    soc = [(lab, o["social"][k]) for k, lab in SOCIAL if safe_href(o["social"].get(k, ""))]
+    has, blocks = [], []
+    if o["people"]:
+        has.append(count_of(len(o["people"]), "officer", "officers"))
+        blocks.append(f'<ul class="people">{"".join(person_block(p) for p in o["people"])}</ul>')
+    cols = []
+    if complaints:
+        has.append("complaints")
+        cols.append(f'<div><h5>Complaints and support</h5><ul>{"".join(complaints)}</ul></div>')
+    if more_phones:
+        has.append(count_of(len(more_phones), "more number", "more numbers"))
+        cols.append(f'<div><h5>More numbers</h5><ul class="nums">{"".join(phone_li(p) for p in more_phones)}</ul></div>')
+    if more_mails:
+        has.append(count_of(len(more_mails), "more email", "more emails"))
+        cols.append(f'<div><h5>More emails</h5><ul>{"".join(mail_li(e) for e in more_mails)}</ul></div>')
+    if o["fax"]:
+        has.append("fax")
+        cols.append(f'<div><h5>Fax</h5><p>{E(o["fax"])}</p></div>')
+    if soc:
+        has.append("social media")
+        cols.append('<div><h5>Social media</h5><p class="soc">' + "".join(
+            f'<a href="{E(u)}" rel="noopener nofollow" target="_blank">{lab}</a>' for lab, u in soc) + "</p></div>")
+    if cols:
+        blocks.append(f'<div class="extra">{"".join(cols)}</div>')
+    label = ", ".join(has)
+    rest = f'<details class="rest"><summary>{label[:1].upper() + label[1:]}</summary>{"".join(blocks)}</details>' if has else ""
+    note = f'<p class="note">{E(o["note"])}</p>' if o["note"] else ""
+    copy = '<button type="button" class="copy">Copy contacts</button>' if o["phones"] or o["emails"] or o["toll_free"] else ""
+
+    # extra search words that are not in the card's own text (directory.js searches the card text plus these)
+    blob = " ".join(x for x in [o["group"], o["province"], PROVINCE_NE.get(o["province"], ""), o["district"], CAT_WORDS.get(o["cat"], ""), o.get("keywords", "")] if x).lower()
+    return (f'<article class="card office s-{st(o)}" id="o-{E(o["id"])}" data-cat="{o["cat"]}" data-prov="{E(o["province"])}" '
             f'data-status="{st(o)}" data-k="{E(blob)}">'
-            f'<header><span class="ico c-{o["cat"]}">{ICON[o["cat"]]}</span><div class="names">{names}</div></header>'
-            f'<p class="pill p-{st(o)}">{ICON[st_icon]}{st_label}</p>{"".join(parts)}</article>')
+            f'<div class="who">{names}{addr}<div class="from">{web}{source_line(o)}</div></div><div class="reach">{reach}</div>'
+            f'{note}<div class="foot-row">{rest}{copy}</div></article>')
 
 
 def group_blocks(cat, offices):
@@ -393,11 +422,11 @@ def render(units):
     n_local_contact = sum(1 for o in offices if o["cat"] == "local" and (o["phones"] or o["emails"]))
     n_pmin = sum(1 for o in offices if o["group"] == "Provincial ministry" and o["status"] != "live")
 
-    chips = [f'<button type="button" class="chip on" data-cat="all" aria-pressed="true">All <span class="n">{len(offices)}</span></button>']
+    chips = [f'<button type="button" class="chip on" data-cat="all" aria-pressed="true">{"" if units else ICON["list"]}<span class="cn">All offices</span> <span class="n">{len(offices)}</span></button>']
     sections = []
     for key, short, ne, title, desc in cats:
         sub = [o for o in offices if o["cat"] == key]
-        chips.append(f'<button type="button" class="chip" data-cat="{key}" aria-pressed="false">{ICON[key]}{short} <span lang="ne">{ne}</span> '
+        chips.append(f'<button type="button" class="chip" data-cat="{key}" aria-pressed="false">{"" if units else ICON[key]}<span class="cn">{short} <span lang="ne">{ne}</span></span> '
                      f'<span class="n">{len(sub)}</span></button>')
         live = sum(1 for o in sub if o["matched"])
         blocks = "".join(f'<div class="group"><h3>{t} <span class="gn">{len(s)}</span></h3><div class="grid">{"".join(card(o, meta["read_on"]) for o in s)}</div></div>'
@@ -414,6 +443,9 @@ def render(units):
         hs_extra = (f'<p class="hs">Hello Sarkar also takes complaints on WhatsApp and Viber at '
                     f'<a href="{E(wa_href(hs["whatsapp"]))}" rel="noopener nofollow" target="_blank">{E(viber_text(hs["viber"]))}</a>, as its portal shows.</p>')
     prov_opts = "".join(f'<option value="{p}">{p} · {PROVINCE_NE[p]}</option>' for p in PROVINCES)
+    # the province filter: under the short list of levels, but above the long list of kinds of office
+    PLACE = (f'<label class="sel"><span>Province</span><select id="prov"><option value="">All provinces</option>{prov_opts}</select></label>'
+             '<label class="chk"><input type="checkbox" id="live"> <span>Only offices read live</span></label>')
     desc = (f"An open directory of Nepal government offices: websites, phone numbers, spokespersons, information officers, complaint channels "
             f"and social media, copied from the offices' own sites and official lists. Checked {read_on}.")
 
@@ -429,7 +461,7 @@ def render(units):
 <meta name="theme-color" content="#0B1530">
 <link rel="icon" href="assets/mark.svg?v=p1" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/Mukta-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="directory.css?v=p1">
+<link rel="stylesheet" href="directory.css?v=p2">
 <script>try{{var t=localStorage.getItem('gtn-theme');if(t)document.documentElement.setAttribute('data-theme',t)}}catch(e){{}}</script>
 </head>
 <body>
@@ -476,31 +508,40 @@ def render(units):
   <ul class="ql">{quick}</ul>{hs_extra}
 </div></section>
 
-<section class="find" id="find"><div class="wrap">
+<section class="find" id="find"><div class="wrap findbar">
   <div class="search">{ICON["search"]}<label class="sr" for="q">Search offices, people or numbers</label>
-    <input id="q" type="search" placeholder="Search an office, a person or a number. Try अर्थ, Lok Sewa or 1111" autocomplete="off" spellcheck="false"></div>
-  <div class="chips" role="group" aria-label="Level of government">{"".join(chips)}</div>
-  <div class="opts">
-    <label class="sel"><span>Province</span><select id="prov"><option value="">All provinces</option>{prov_opts}</select></label>
-    <label class="chk"><input type="checkbox" id="live"> Only offices read live</label>
-    <div class="view" role="group" aria-label="View"><button type="button" class="vbtn on" data-view="cards" aria-pressed="true">Offices</button><button type="button" class="vbtn" data-view="phones" aria-pressed="false">Phone list</button></div>
-  </div>
-  <p class="count" id="count" aria-live="polite">{len(offices)} offices</p>
+    <input id="q" type="search" placeholder="Search an office, a person or a number" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></div>
+  <a class="to-filters" href="#filters">Filters <span id="nfilters" hidden></span></a>
 </div></section>
 
-<div class="wrap legend"><span class="pill p-live">{ICON["check"]}Read live</span><span>contacts copied from the office's own site on {read_on} ({n_live})</span>
-<span class="pill p-listed">{ICON["list"]}From official list</span><span>address, and sometimes phone and email, as an official page gives them; own site not read yet, or it leaves something out ({n_listed})</span>
-<span class="pill p-unconfirmed">{ICON["alert"]}Not confirmed</span><span>site did not open, so no contact is shown ({n_unc})</span></div>
+<div class="wrap dir">
+<aside class="rail" id="filters" aria-label="Filters">
+  {PLACE if units else ""}<h2 class="rail-h">{"Kind of office" if units else "Level of government"}</h2>
+  <div class="chips" role="group" aria-label="{"Kind of office" if units else "Level of government"}">{"".join(chips)}</div>
+{"" if units else PLACE}  <details class="legend"><summary>What the marks mean</summary><dl>
+    <dt class="mark m-live">{ICON["check"]}Read live</dt><dd>{n_live} offices. Contacts copied from the office's own site on {read_on}.</dd>
+    <dt class="mark m-listed">{ICON["list"]}From official list</dt><dd>{n_listed} offices. An official page gives the address, and sometimes a phone and email. The own site is not read yet, or leaves something out.</dd>
+    <dt class="mark m-unconfirmed">{ICON["alert"]}Not confirmed</dt><dd>{n_unc} offices. The site did not open, so no contact is shown.</dd></dl></details>
+</aside>
 
-<div class="wrap" id="cards">{"".join(sections)}
-<p class="empty" id="empty" hidden>Nothing matches. Try a shorter word, or clear the filters.</p></div>
+<div class="results">
+<div class="res-head">
+  <p class="count" id="count" aria-live="polite">{len(offices)} offices</p>
+  <button type="button" class="clear" id="clear" hidden>Clear search and filters</button>
+  <div class="view" role="group" aria-label="View"><button type="button" class="vbtn on" data-view="cards" aria-pressed="true">Offices</button><button type="button" class="vbtn" data-view="phones" aria-pressed="false">Phone list</button></div>
+</div>
+<div class="empty" id="empty" hidden><p><b>No office matches this search.</b></p><p>Try a shorter word, the Nepali spelling, or clear the filters.</p></div>
 
-<section class="wrap phones-view" id="phones">
+<div id="cards">{"".join(sections)}</div>
+
+<section class="phones-view" id="phones">
   <h2>Phone list <span lang="ne">टेलिफोन निर्देशिका</span></h2>
   <p class="muted">Every number on this page in one table, {len(prows)} lines. Numbers are written as each office writes them.</p>
   <div class="tblwrap"><table><thead><tr><th scope="col">Office</th><th scope="col">Line</th><th scope="col">Number</th><th scope="col">Type</th></tr></thead>
   <tbody>{"".join(prows)}</tbody></table></div>
 </section>
+</div>
+</div>
 
 {POLL}
 
@@ -532,7 +573,7 @@ def render(units):
   <p>GovTech Nepal <span class="sep">|</span> Niraj Bhusal</p>
   <p class="muted">Checked {read_on}. Open-source technology for public service.</p>
 </div></footer>
-<script src="directory.js" defer></script>{POLL_JS}
+<script src="directory.js?v=p2" defer></script>{POLL_JS}
 </body>
 </html>
 '''
